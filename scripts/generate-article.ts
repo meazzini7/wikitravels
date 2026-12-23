@@ -351,7 +351,7 @@ async function draftArticle(destName: string, vibeLabel: string, insights: Insig
 
   const masterPrompt = `Agisci come il caporedattore di una rivista di viaggi seria, affiancato da uno specialista SEO. Scrivi una guida enciclopedica approfondita, utile e ben scritta su ${destName} per ${themePhrase(vibeLabel)}. Lunghezza: almeno 1400 parole di testo.
 
-TITOLO: deve far capire subito a chi cerca su Google di che destinazione e di che tipo di viaggio si parla, e perché vale la pena leggere. Regole: contiene il nome "${destName}"; massimo ${MAX_TITLE_LENGTH} caratteri; maiuscola solo a inizio frase e nei nomi propri (MAI Le Maiuscole In Ogni Parola); NON iniziare con "${destName}:" seguito da una frase; niente metafore vaghe ("sinfonia di", "sussurri", "l'anima di", "tra X e Y"); meglio una promessa concreta, una domanda reale o un dettaglio specifico. Esempi di tono: "Tre giorni a Lisbona spendendo poco: cosa vedere e dove risparmiare", "Quanto costa davvero una settimana in Islanda?", "In Slovenia con i bambini: laghi, grotte e castelli a misura di famiglia". Scrivilo racchiuso ESATTAMENTE così, come primissima riga di output: <title>Il tuo titolo qui</title>
+TITOLO: deve far capire subito a chi cerca su Google di che destinazione e di che tipo di viaggio si parla, e perché vale la pena leggere. Regole: contiene il nome "${destName}"; massimo ${MAX_TITLE_LENGTH} caratteri; maiuscola solo a inizio frase e nei nomi propri (MAI Le Maiuscole In Ogni Parola); NON iniziare con "${destName}:" seguito da una frase; niente metafore vaghe ("sinfonia di", "sussurri", "l'anima di", "tra X e Y"); meglio una promessa concreta, una domanda reale o un dettaglio specifico. Esempi di tono (da non copiare): "Tre giorni a Lisbona spendendo poco: cosa vedere e dove risparmiare", "Quanto costa davvero una settimana in Islanda?", "In Slovenia con i bambini: laghi, grotte e castelli a misura di famiglia". Scrivilo racchiuso ESATTAMENTE così, come primissima riga di output: <title>Il tuo titolo qui</title>
 
 VERIDICITÀ E VOCE (fondamentale, più importante dello stile): scrivi come una redazione che ha fatto ricerca su fonti, NON come qualcuno che è stato sul posto. Mai la prima persona singolare, mai "ci sono stato", "ho provato", "durante il mio viaggio", aneddoti personali o testimonianze inventate: usa la seconda persona ("potrai", "ti conviene") o un tono impersonale. Cita SOLO luoghi, quartieri, piatti, eventi e festival realmente esistenti e noti. Se non sei sicuro di un nome, di un orario, di un prezzo o di un requisito, NON inventarlo: resta generale o dai un intervallo con "circa". Non inventare mai nomi di ristoranti, hotel, guide, compagnie o locali. Preferisci fatti verificabili (storia, geografia, clima, cucina tradizionale, periodi dei festival) a descrizioni vaghe.
 
@@ -369,6 +369,7 @@ ${layout.skeleton(destName, vibeLabel)}`;
     models: MODELS,
     timeoutMs: MODEL_TIMEOUT_MS,
     retryOn429: !ON_VERCEL,
+    quickThinking: true,
   });
   const raw = stripCodeFence(text);
   const title = (raw.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();

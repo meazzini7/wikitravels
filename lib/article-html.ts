@@ -2,6 +2,8 @@
 // scripts/generate-article.ts) per mostrarne l'indice e descrivere a Google
 // le domande frequenti. Funzioni pure: nessun accesso a rete o database.
 
+import type { InterestScores } from "./interests";
+
 export type TocItem = { id: string; text: string };
 export type FaqItem = { question: string; answer: string };
 
@@ -80,6 +82,10 @@ export type ArticleCard = {
   vibe: string;
   coverImageUrl: string | null;
   description: string;
+  scores: InterestScores;
+  // Millisecondi: data di pubblicazione e dell'ultimo aggiornamento del testo.
+  publishedAt: number;
+  updatedAt: number;
 };
 
 // Articoli correlati: prima quelli sulla stessa destinazione, poi quelli con

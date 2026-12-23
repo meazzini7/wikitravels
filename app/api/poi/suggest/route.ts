@@ -5,13 +5,15 @@ export const maxDuration = 30;
 
 export async function GET(req: NextRequest) {
   const place = req.nextUrl.searchParams.get("place")?.trim() ?? "";
-  if (place.length < 2) return NextResponse.json({ names: [] });
+  // Il testo finisce in una richiesta all'AI: solo nomi di luogo plausibili.
+  if (place.length < 2 || place.length > 120) return NextResponse.json({ names: [] });
   const exclude =
     req.nextUrl.searchParams
       .get("exclude")
       ?.split(",")
       .map((s) => s.trim())
-      .filter(Boolean) ?? [];
+      .filter((s) => s.length > 0 && s.length <= 80)
+      .slice(0, 40) ?? [];
 
   try {
     const names = await getPoiSuggestions(place, exclude);

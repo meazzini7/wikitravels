@@ -27,6 +27,7 @@ on:
           - rewrite
           - diagnosi
           - prova
+          - nascondi-email
 
 # Il job non scrive nulla sul repository: il token automatico resta in sola lettura.
 permissions:

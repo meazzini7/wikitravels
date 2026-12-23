@@ -24,6 +24,9 @@ interface AskGeminiOptions {
   // Interrompe ogni singola chiamata dopo questo tempo e passa al modello
   // successivo (utile nelle route di Vercel, che durano al massimo 60s).
   timeoutMs?: number;
+  // Ragionamento breve sui modelli che lo prevedono: per scrivere una guida
+  // basta, e senza questo limite i più recenti impiegano minuti.
+  quickThinking?: boolean;
 }
 
 export interface GeminiResult {
@@ -76,7 +79,10 @@ function apiKey(): string {
   return key;
 }
 
-async function callModel(model: string, prompt: string, timeoutMs?: number): Promise<string> {
+// I modelli 2.5 non accettano questo parametro.
+const supportsThinkingLevel = (model: string) => !model.includes("2.5");
+
+async function callModel(model: string, prompt: string, timeoutMs?: number, quickThinking = false): Promise<string> {
   let res: Response;
   try {
     res = await fetch(`${API}/models/${model}:generateContent`, {
@@ -87,6 +93,7 @@ async function callModel(model: string, prompt: string, timeoutMs?: number): Pro
       signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
+        ...(quickThinking && supportsThinkingLevel(model) ? { generationConfig: { thinkingConfig: { thinkingLevel: "low" } } } : {}),
         safetySettings: ["HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT", "DANGEROUS_CONTENT"].map((c) => ({
           category: `HARM_CATEGORY_${c}`,
           threshold: "BLOCK_NONE",
@@ -113,7 +120,7 @@ const sleep = (seconds: number) => new Promise((resolve) => setTimeout(resolve, 
 // `retryOn429` è attivo, aspetta e rifà un solo giro.
 export async function askGeminiDetailed(
   prompt: string,
-  { retryOn429 = true, models = LIGHT_MODELS, timeoutMs }: AskGeminiOptions = {}
+  { retryOn429 = true, models = LIGHT_MODELS, timeoutMs, quickThinking }: AskGeminiOptions = {}
 ): Promise<GeminiResult> {
   let lastError: GeminiError = new GeminiError("Nessun modello Gemini configurato", false);
 
@@ -122,7 +129,7 @@ export async function askGeminiDetailed(
     let anyRetryable = false;
     for (const model of models) {
       try {
-        return { text: await callModel(model, prompt, timeoutMs), model };
+        return { text: await callModel(model, prompt, timeoutMs, quickThinking), model };
       } catch (err) {
         lastError = err instanceof GeminiError ? err : new GeminiError(String(err), false);
         anyRetryable ||= lastError.retryable;

@@ -2,7 +2,7 @@
  * Runner per GitHub Actions: esegue uno dei job che prima giravano come
  * Vercel Cron (app/api/cron/*), senza passare da Vercel.
  *
- * Uso: tsx --conditions=react-server scripts/run-cron.ts <article|promo|report|rewrite|diagnosi|prova>
+ * Uso: tsx --conditions=react-server scripts/run-cron.ts <article|promo|report|rewrite|diagnosi|prova|nascondi-email>
  * (--conditions=react-server serve perché lib/ importa "server-only").
  *
  * Il repository è pubblico, quindi anche i log della Action lo sono: qui si
@@ -23,6 +23,7 @@ import { generateArticle, writeArticleContent } from "./generate-article";
 import { generatePromoPost } from "./generate-promo-post";
 import { sendDailyReportEmail } from "./daily-report";
 import { diagnose } from "./diagnose";
+import { hidePublicEmails } from "./hide-emails";
 import { rewriteNextOldArticle } from "./rewrite-article";
 import { getSiteUrl } from "../lib/site-url";
 
@@ -100,7 +101,7 @@ async function runReport(): Promise<Outcome> {
 // Ogni giorno rinnova qualche articolo scritto con le vecchie regole, finché
 // non ce ne sono più: prima serviva tenere aperta la pagina /admin/riscrivi.
 async function runRewrite(): Promise<Outcome> {
-  const limit = Math.max(1, Math.min(10, Number(process.env.REWRITE_LIMIT) || 3));
+  const limit = Math.max(1, Math.min(10, Number(process.env.REWRITE_LIMIT) || 6));
   const renewed: string[] = [];
   const problems: string[] = [];
   let remaining = 0;
@@ -127,10 +128,14 @@ async function runDiagnosis(): Promise<Outcome> {
   return { summary: "Diagnosi completata: i risultati sono nel log qui sotto.", failures: [] };
 }
 
+async function runHideEmails(): Promise<Outcome> {
+  return { summary: `Email tolte dai profili pubblici: ${await hidePublicEmails()}.`, failures: [] };
+}
+
 // Scrive un articolo di prova SENZA pubblicarlo: verifica che il generatore
 // funzioni con i servizi veri.
 async function runTrial(): Promise<Outcome> {
-  const draft = await writeArticleContent({ destName: "Slovenia", vibeLabel: "per famiglie", insights: null });
+  const draft = await writeArticleContent({ destName: "Perù", vibeLabel: "tour enogastronomico", insights: null });
   const words = draft.content.replace(/<[^>]+>/g, " ").split(/\s+/).filter(Boolean).length;
   const headings = [...draft.content.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)].map((m) => m[1].trim());
   console.log(`Titolo: ${draft.title}\nModello: ${draft.aiModel} | struttura: ${draft.layout} | parole: ${words}\nSezioni:\n- ${headings.join("\n- ")}\nInizio: ${draft.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 700)}`);
@@ -144,6 +149,7 @@ const jobs: Record<string, () => Promise<Outcome>> = {
   rewrite: runRewrite,
   diagnosi: runDiagnosis,
   prova: runTrial,
+  "nascondi-email": runHideEmails,
 };
 
 // Annotazioni di GitHub Actions: compaiono in evidenza nella pagina della

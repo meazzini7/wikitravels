@@ -23,7 +23,7 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
     displayName,
     nickname,
     nicknameLower: nickname.toLowerCase(),
-    email: user.email ?? "",
+    // L'email NON va salvata qui: i profili sono leggibili da chiunque.
     photoURL: user.photoURL,
     bio: "",
     interests: defaultInterestScores(),

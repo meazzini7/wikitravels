@@ -74,7 +74,6 @@ export async function GET(req: NextRequest) {
         displayName: demo.authorDisplayName,
         nickname,
         nicknameLower: nickname.toLowerCase(),
-        email: "",
         photoURL: null,
         bio: "",
         interests: demo.scores,

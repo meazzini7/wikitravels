@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { getSiteUrl } from "@/lib/site-url";
+import { isDemoTrip } from "@/lib/demo-trips";
+import { jsonLdString } from "@/lib/article-html";
 import { TRIP_TYPE_LABELS } from "@/lib/trip-types";
 import type { Trip } from "@/lib/types";
 import TripDetailClient from "./TripDetailClient";
@@ -46,6 +48,8 @@ export async function generateMetadata({ params }: { params: { tripId: string } 
     title,
     description,
     alternates: { canonical: `/viaggi/${trip.id}` },
+    // Viaggi di esempio con autori fittizi: visibili nel portale, non su Google.
+    robots: isDemoTrip(trip.id) ? { index: false, follow: true } : undefined,
     openGraph: {
       title,
       description,
@@ -72,7 +76,7 @@ export default async function TripDetailPage({ params }: { params: { tripId: str
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
-            __html: JSON.stringify({
+            __html: jsonLdString({
               "@context": "https://schema.org",
               "@type": "TouristTrip",
               name: trip.title,
