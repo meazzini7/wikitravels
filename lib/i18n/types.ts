@@ -17,6 +17,7 @@ export interface Dictionary {
     logout: string;
   };
   nav: {
+    findDestination: string;
     encyclopedia: string;
     feed: string;
     trips: string;
@@ -40,6 +41,8 @@ export interface Dictionary {
     label: string;
   };
   home: {
+    findDestinationTitle: string;
+    findDestinationDesc: string;
     welcomeBack: string;
     heroGuestSubtitle: string;
     createTrip: string;

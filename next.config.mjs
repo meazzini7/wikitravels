@@ -13,6 +13,17 @@ const nextConfig = {
   async headers() {
     return [
       {
+        // Protezioni di base per tutto il sito: niente inclusione in siti altrui
+        // (clickjacking), niente interpretazione dei file come tipi diversi.
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), payment=()" },
+        ],
+      },
+      {
         // Le pagine riservate hanno il segreto nell'indirizzo (?secret=...):
         // qui il browser può eseguire solo gli script del sito stesso, quindi
         // né AdSense né altri script esterni possono leggere quell'indirizzo.

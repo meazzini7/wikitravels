@@ -26,7 +26,11 @@ export default function HomePageContent({ guides }: { guides?: React.ReactNode }
   const t = useTranslations("home");
 
   const EXPLORE_CARDS = [
-    { href: "/feed", icon: "🧭", title: t("exploreFeedTitle"), desc: t("exploreFeedDesc") },
+    // Il Feed richiede l'accesso: a chi non è registrato si propone qualcosa che
+    // può usare subito.
+    user
+      ? { href: "/feed", icon: "🧭", title: t("exploreFeedTitle"), desc: t("exploreFeedDesc") }
+      : { href: "/trova-meta", icon: "🎯", title: t("findDestinationTitle"), desc: t("findDestinationDesc") },
     { href: "/classifica", icon: "🏆", title: t("exploreLeaderboardTitle"), desc: t("exploreLeaderboardDesc") },
     { href: "/enciclopedia", icon: "📖", title: t("exploreEncyclopediaTitle"), desc: t("exploreEncyclopediaDesc") },
   ];
@@ -63,7 +67,7 @@ export default function HomePageContent({ guides }: { guides?: React.ReactNode }
 
   return (
     <main className="wrap py-6 sm:py-10">
-      <section className="relative mb-8 overflow-hidden rounded-4xl bg-gradient-to-br from-brand-600 via-brand-500 to-lagoon-500 px-6 py-10 text-center text-white shadow-pop sm:px-10 sm:py-14">
+      <section className="relative mb-8 overflow-hidden rounded-4xl bg-gradient-to-br from-brand-600 via-brand-500 to-lagoon-500 px-6 py-10 text-center text-white shadow-pop sm:px-10 sm:py-14 lg:py-9">
         <div className="pointer-events-none absolute -right-10 -top-14 h-52 w-52 rounded-full bg-white/10" />
         <div className="pointer-events-none absolute -bottom-16 -left-10 h-44 w-44 rounded-full bg-white/10" />
         <div className="relative flex flex-col items-center gap-4">
@@ -94,10 +98,10 @@ export default function HomePageContent({ guides }: { guides?: React.ReactNode }
               </Link>
             )}
             <Link
-              href="/feed"
+              href={user ? "/feed" : "/trova-meta"}
               className="tap-scale flex min-h-[48px] items-center gap-2 rounded-full border-2 border-white/70 px-6 font-heading font-bold text-white"
             >
-              {t("exploreTrips")}
+              {user ? t("exploreTrips") : `🎯 ${t("findDestinationTitle")}`}
             </Link>
           </div>
 

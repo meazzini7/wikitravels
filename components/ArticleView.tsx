@@ -61,6 +61,7 @@ export default async function ArticleView({ article, locale }: { article: Locali
   const updatedDate = toIsoDate(article.rewrittenAt) ?? publishedDate;
   const publishedLabel = formatDate(publishedDate, locale);
   const updatedLabel = formatDate(updatedDate, locale);
+  const minutes = Math.max(1, Math.round(article.displayContentHtml.replace(/<[^>]+>/g, " ").split(/\s+/).length / 220));
   const { html: contentHtml, toc, faq } = enhanceArticleHtml(article.displayContentHtml);
   const siteUrl = getSiteUrl();
   const articleUrl = `${siteUrl}/enciclopedia/${article.slug}`;
@@ -168,6 +169,8 @@ export default async function ArticleView({ article, locale }: { article: Locali
             {dict.updated} <time dateTime={updatedDate}>{updatedLabel}</time>
           </>
         )}
+        {" · "}
+        {minutes} min
         {" · "}
         <Link href="/chi-siamo" className="font-semibold text-brand-600 underline">
           {dict.howWeWrite}

@@ -1,10 +1,15 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const alt = "WikiTravels — il portale social per viaggiatori";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-export default function OpengraphImage() {
+// Generata una volta sola durante la build. La mascotte è un file del progetto:
+// con un'emoji, il disegno verrebbe scaricato ogni volta da un sito esterno.
+export default async function OpengraphImage() {
+  const mascot = await readFile(join(process.cwd(), "public/icon-512.png"), "base64");
   return new ImageResponse(
     (
       <div
@@ -19,7 +24,8 @@ export default function OpengraphImage() {
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ fontSize: 160, lineHeight: 1, display: "flex" }}>🦩</div>
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+        <img src={`data:image/png;base64,${mascot}`} width={190} height={190} />
         <div
           style={{
             marginTop: 24,
@@ -39,7 +45,7 @@ export default function OpengraphImage() {
             display: "flex",
           }}
         >
-          Il portale social per viaggiatori
+          Guide pratiche, itinerari e viaggiatori come te
         </div>
       </div>
     ),

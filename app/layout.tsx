@@ -69,6 +69,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  themeColor: "#dd2166",
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -117,8 +118,11 @@ export default function RootLayout({
         <I18nProvider locale={locale} dictionary={dictionary}>
           <AuthProvider>
             <OnboardingGuard />
+            <a href="#contenuto" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-full focus:bg-white focus:px-4 focus:py-2 focus:font-bold focus:text-brand-700 focus:shadow-pop">
+              Vai al contenuto
+            </a>
             <Navbar />
-            <div className="pb-20 sm:pb-0">
+            <div id="contenuto" className="pb-20 sm:pb-0">
               {children}
               <SiteFooter />
             </div>

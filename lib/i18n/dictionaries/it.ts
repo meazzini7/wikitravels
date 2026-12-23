@@ -17,6 +17,7 @@ const it: Dictionary = {
     logout: "Esci",
   },
   nav: {
+    findDestination: "🎯 Trova la meta",
     encyclopedia: "📖 Enciclopedia",
     feed: "🧭 Feed",
     trips: "🧳 Viaggi",
@@ -40,6 +41,8 @@ const it: Dictionary = {
     label: "Lingua",
   },
   home: {
+    findDestinationTitle: "Trova la tua meta",
+    findDestinationDesc: "4 domande per sapere dove andare",
     welcomeBack: "Bentornato, {name}! Ecco cosa succede nel mondo di WikiTravels oggi.",
     heroGuestSubtitle:
       "Costruisci il tuo prossimo viaggio a bottoni, scopri quelli della community e sfida gli amici a km percorsi. Zero noia, tutto interattivo.",
@@ -67,7 +70,7 @@ const it: Dictionary = {
   },
   enciclopedia: {
     heroTitle: "📖 Enciclopedia dei viaggi",
-    heroSubtitle: "Guide di destinazioni generate e aggiornate ogni giorno, per ispirare il tuo prossimo viaggio.",
+    heroSubtitle: "Cosa vedere, quando andare, quanto si spende: guide pratiche per scegliere e preparare il prossimo viaggio.",
     firstArticleSoon: "Il primo articolo arriva a breve",
     recommendedTitle: "🎯 Consigliati per te",
     relatedTitle: "📚 Articoli correlati",
