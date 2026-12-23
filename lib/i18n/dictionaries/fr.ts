@@ -15,6 +15,7 @@ const fr: Dictionary = {
     logout: "Déconnexion",
   },
   nav: {
+    findDestination: "🎯 Trouver où partir",
     encyclopedia: "📖 Encyclopédie",
     feed: "🧭 Fil",
     trips: "🧳 Voyages",
@@ -38,6 +39,8 @@ const fr: Dictionary = {
     label: "Langue",
   },
   home: {
+    findDestinationTitle: "Trouvez votre destination",
+    findDestinationDesc: "4 questions pour savoir où partir",
     welcomeBack: "Content de te revoir, {name} ! Voici ce qui se passe aujourd'hui dans le monde WikiTravels.",
     heroGuestSubtitle:
       "Construis ton prochain voyage en quelques clics, découvre ceux de la communauté et défie tes amis sur les km parcourus. Zéro ennui, tout est interactif.",

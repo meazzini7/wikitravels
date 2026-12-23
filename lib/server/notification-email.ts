@@ -1,5 +1,6 @@
 import "server-only";
-import { getAdminDb } from "../firebase-admin";
+import { getAdminAuth, getAdminDb } from "../firebase-admin";
+import { escapeHtml } from "../escape-html";
 import { getSiteUrl } from "../site-url";
 import { sendEmail } from "./resend";
 import type { Notification } from "../types";
@@ -29,16 +30,36 @@ function shell(title: string, bodyHtml: string, ctaLabel: string, ctaHref: strin
   </div>`;
 }
 
+// Nomi e titoli li scrivono gli utenti: senza escape, chiunque potrebbe far
+// spedire dal nostro indirizzo un'email con link o contenuti a propria scelta.
+function clean(value: string | null | undefined, maxLength = 120): string | null {
+  const text = value?.replace(/\s+/g, " ").trim();
+  return text ? text.slice(0, maxLength) : null;
+}
+
 // Un fallback difensivo (fromNickname assente, dati mancanti) non deve mai
 // impedire l'invio: meglio un testo un po' generico che nessuna email.
-function buildEmail(data: NotificationEmailData): { subject: string; html: string } | null {
+export function buildNotificationEmail(input: NotificationEmailData): { subject: string; html: string } | null {
   const siteUrl = getSiteUrl();
-  const who = data.fromNickname ? `@${data.fromNickname}` : "Qualcuno";
+  const nickname = clean(input.fromNickname, 40);
+  const whoPlain = nickname ? `@${nickname}` : "Qualcuno";
+  const who = escapeHtml(whoPlain);
+  const destinationPlain = clean(input.destinationName, 60);
+  // Versioni sicure per l'HTML; negli oggetti delle email si usa il testo semplice.
+  const data = {
+    type: input.type,
+    fromUid: encodeURIComponent(input.fromUid ?? ""),
+    tripId: encodeURIComponent(input.tripId ?? ""),
+    articleSlug: encodeURIComponent(input.articleSlug ?? ""),
+    tripTitle: input.tripTitle ? escapeHtml(clean(input.tripTitle)) : null,
+    articleTitle: input.articleTitle ? escapeHtml(clean(input.articleTitle)) : null,
+    destinationName: destinationPlain ? escapeHtml(destinationPlain) : null,
+  };
 
   switch (data.type) {
     case "follow":
       return {
-        subject: `🦩 ${who} ha iniziato a seguirti su WikiTravels`,
+        subject: `🦩 ${whoPlain} ha iniziato a seguirti su WikiTravels`,
         html: shell(
           `${who} ha iniziato a seguirti!`,
           `Seguilo anche tu: quando vi seguite a vicenda potete vedere i rispettivi dati personali e i viaggi fatti insieme.`,
@@ -48,7 +69,7 @@ function buildEmail(data: NotificationEmailData): { subject: string; html: strin
       };
     case "trip":
       return {
-        subject: `🧳 Nuovo viaggio pubblicato da ${who}`,
+        subject: `🧳 Nuovo viaggio pubblicato da ${whoPlain}`,
         html: shell(
           `${who} ha pubblicato un nuovo viaggio`,
           `"${data.tripTitle ?? "Un nuovo viaggio"}" è ora visibile nel Feed. Dagli un'occhiata!`,
@@ -58,7 +79,7 @@ function buildEmail(data: NotificationEmailData): { subject: string; html: strin
       };
     case "dream_trip":
       return {
-        subject: `🌟 Nuovo viaggio verso ${data.destinationName ?? "una tua meta dei sogni"}`,
+        subject: `🌟 Nuovo viaggio verso ${destinationPlain ?? "una tua meta dei sogni"}`,
         html: shell(
           `Nuovo viaggio verso una tua meta dei sogni`,
           `È stato pubblicato "${data.tripTitle ?? "un nuovo viaggio"}"${
@@ -70,7 +91,7 @@ function buildEmail(data: NotificationEmailData): { subject: string; html: strin
       };
     case "trip_invite":
       return {
-        subject: `✉️ ${who} ti ha invitato a un viaggio`,
+        subject: `✉️ ${whoPlain} ti ha invitato a un viaggio`,
         html: shell(
           `Sei stato invitato a un viaggio!`,
           `${who} ti ha invitato a partecipare a "${data.tripTitle ?? "un viaggio"}". Accetta o rifiuta dalla pagina del viaggio.`,
@@ -80,7 +101,7 @@ function buildEmail(data: NotificationEmailData): { subject: string; html: strin
       };
     case "dream_article":
       return {
-        subject: `📖 Nuovo articolo su ${data.destinationName ?? "una tua meta dei sogni"}`,
+        subject: `📖 Nuovo articolo su ${destinationPlain ?? "una tua meta dei sogni"}`,
         html: shell(
           `Nuovo articolo su una tua meta dei sogni`,
           `È uscito "${data.articleTitle ?? "un nuovo articolo"}"${
@@ -95,22 +116,47 @@ function buildEmail(data: NotificationEmailData): { subject: string; html: strin
   }
 }
 
-// Recupera l'email del destinatario (lato Admin SDK, non passa dalle
-// regole Firestore lato client) e invia. Pensata per non lanciare mai
-// un'eccezione che possa interrompere il flusso chiamante: chi invita
-// qualcuno o pubblica un viaggio non deve vedere fallire l'operazione
-// principale solo perché l'invio dell'email ha avuto un problema.
+// L'indirizzo del destinatario si legge dall'account (Firebase Authentication),
+// mai dal profilo: i profili sono pubblici, le email no.
+async function findRecipientEmail(uid: string): Promise<string | null> {
+  try {
+    return (await getAdminAuth().getUser(uid)).email ?? null;
+  } catch {
+    // Account inesistente (es. autori dei viaggi dimostrativi).
+    return null;
+  }
+}
+
+// Invia l'email di una notifica. Pensata per non lanciare mai un'eccezione che
+// possa interrompere il flusso chiamante: chi invita qualcuno o pubblica un
+// viaggio non deve vedere fallire l'operazione principale solo perché l'invio
+// dell'email ha avuto un problema.
 export async function sendNotificationEmailByUid(targetUid: string, data: NotificationEmailData): Promise<void> {
   try {
-    const email = buildEmail(data);
+    const email = buildNotificationEmail(data);
     if (!email) return;
-
-    const snap = await getAdminDb().collection("users").doc(targetUid).get();
-    const to = snap.data()?.email;
-    if (!to || typeof to !== "string") return;
-
+    const to = await findRecipientEmail(targetUid);
+    if (!to) return;
     await sendEmail({ to, subject: email.subject, html: email.html });
   } catch (err) {
     console.error("Impossibile inviare l'email di notifica:", err);
   }
+}
+
+// Massimo di email che le azioni di UN utente possono far spedire in un giorno:
+// ben oltre l'uso normale, ma impedisce di usare il portale per lo spam (e di
+// esaurire i 100 invii giornalieri gratuiti di Resend).
+const MAX_EMAILS_PER_SENDER_PER_DAY = 40;
+
+export async function reserveEmailQuota(senderUid: string): Promise<boolean> {
+  const db = getAdminDb();
+  const day = new Date().toISOString().slice(0, 10);
+  const ref = db.collection("emailQuota").doc(senderUid);
+  return db.runTransaction(async (tx) => {
+    const current = (await tx.get(ref)).data();
+    const count = current?.day === day ? Number(current.count) : 0;
+    if (count >= MAX_EMAILS_PER_SENDER_PER_DAY) return false;
+    tx.set(ref, { day, count: count + 1 });
+    return true;
+  });
 }

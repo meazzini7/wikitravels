@@ -40,6 +40,15 @@ export default function MobileMenu({ hasUnread }: MobileMenuProps) {
         <ul className="flex flex-col gap-1">
           <li>
             <Link
+              href="/trova-meta"
+              onClick={close}
+              className="tap-scale flex min-h-[48px] items-center rounded-2xl px-3 font-semibold text-gray-700 hover:bg-brand-50"
+            >
+              {t("findDestination")}
+            </Link>
+          </li>
+          <li>
+            <Link
               href="/enciclopedia"
               onClick={close}
               className="tap-scale flex min-h-[48px] items-center rounded-2xl px-3 font-semibold text-gray-700 hover:bg-brand-50"

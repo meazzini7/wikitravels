@@ -7,14 +7,25 @@
 // informazioni pratiche per chi parte dall'Italia) e i controlli che
 // scartano un testo se è corto o se finge di essere stato sul posto.
 
+import { themePhrase } from "./article-themes";
+
 export type ArticleLayout = {
   key: string;
   // Sezioni "centrali" che cambiano da una struttura all'altra.
   skeleton: (dest: string, vibe: string) => string;
 };
 
-const INTRO = (dest: string, vibe: string) => `<h2>Perché scegliere ${dest} per un ${vibe}</h2>
-<p>Paragrafo introduttivo denso (8-12 righe): apri con una scena o un dettaglio concreto e sensoriale della destinazione, poi spiega con fatti reali (storia, geografia, cultura) cosa la rende speciale per questo tipo di viaggio e per quali viaggiatori ha più senso.</p>
+// Il primo titolo di sezione varia: se è identico in ogni articolo, l'intera
+// Enciclopedia sembra prodotta in serie.
+const INTRO_HEADINGS: ((dest: string, phrase: string) => string)[] = [
+  (dest, phrase) => `Perché scegliere ${dest} per ${phrase}`,
+  (dest) => `${dest} in breve: cosa aspettarsi`,
+  (dest) => `Che cosa rende speciale ${dest}`,
+  (dest, phrase) => `${dest} per ${phrase}: cosa sapere prima di scegliere`,
+];
+
+const INTRO = (dest: string, vibe: string) => `<h2>${INTRO_HEADINGS[Math.floor(Math.random() * INTRO_HEADINGS.length)](dest, themePhrase(vibe))}</h2>
+<p>Paragrafo introduttivo denso (8-12 righe): parti da un FATTO concreto e verificabile sulla destinazione (un dato, un episodio storico, una caratteristica geografica), poi spiega con esempi reali cosa la rende adatta a questo tipo di viaggio e per quali viaggiatori ha più senso.</p>
 
 [IMG_LANDMARK: 3-5 parole inglesi del monumento o paesaggio più iconico]`;
 
@@ -211,5 +222,46 @@ export function checkArticleQuality(html: string): string | null {
   if (h3 < 3) return `mancano le domande frequenti (solo ${h3} <h3>)`;
   const fake = text.match(FAKE_EXPERIENCE);
   if (fake) return `finta esperienza in prima persona ("${fake[0]}")`;
+  return null;
+}
+
+// Difetti che non rendono inutilizzabile un testo ma lo fanno sembrare
+// generato in serie: se ci sono tentativi disponibili si riprova.
+export function findStyleProblem(html: string): string | null {
+  const firstParagraph = (html.match(/<p[^>]*>([\s\S]*?)<\/p>/i)?.[1] ?? "").replace(/<[^>]+>/g, " ").trim();
+  if (/^(immagina|immaginat|chiudi gli occhi|chiudete gli occhi|c['’]è un (?:luogo|posto|momento))/i.test(firstParagraph)) {
+    return `apertura stereotipata ("${firstParagraph.slice(0, 40)}...")`;
+  }
+  if (/\*\*|^#{1,3} /m.test(html)) return "contiene formattazione markdown";
+  return null;
+}
+
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+export const MAX_TITLE_LENGTH = 80;
+
+// Un titolo che non nomina la destinazione non può essere trovato da chi la
+// cerca (es. "Il silenzio che misura lo spazio..." per la Mongolia).
+export function findTitleProblem(title: string, destName: string): string | null {
+  const clean = title.trim();
+  if (clean.length < 20) return "troppo corto";
+  if (clean.length > MAX_TITLE_LENGTH) return `troppo lungo (${clean.length} caratteri)`;
+  if (/[*_<>#]/.test(clean)) return "contiene simboli di formattazione";
+
+  const words = normalize(destName).split(/[^a-z]+/).filter((w) => w.length >= 4);
+  const haystack = normalize(clean);
+  if (!(words.length > 0 ? words : [normalize(destName)]).some((w) => haystack.includes(w))) return "non nomina la destinazione";
+  if (new RegExp(`^${normalize(destName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^:]{0,20}:`).test(haystack)) {
+    return 'ha la forma "Destinazione: frase"';
+  }
+
+  // In italiano nei titoli la maiuscola va solo a inizio frase e nei nomi propri.
+  const longWords = clean.split(/\s+/).slice(1).filter((w) => /^[«"'(]?\p{L}{4,}/u.test(w) && !words.includes(normalize(w).replace(/[^a-z]/g, "")));
+  const capitalized = longWords.filter((w) => /^[«"'(]?\p{Lu}/u.test(w));
+  if (longWords.length >= 3 && capitalized.length / longWords.length > 0.5) return "ha le Maiuscole in Ogni Parola";
   return null;
 }

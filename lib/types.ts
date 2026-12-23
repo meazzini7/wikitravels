@@ -32,7 +32,6 @@ export interface UserProfile {
   // checkMutualFollow) o non è il proprio profilo.
   nickname: string;
   nicknameLower: string;
-  email: string;
   photoURL: string | null;
   bio: string;
   interests: InterestScores;

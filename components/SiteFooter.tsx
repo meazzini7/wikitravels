@@ -2,6 +2,8 @@ import Link from "next/link";
 import { SITE_NAME } from "@/lib/site-info";
 
 const LINKS = [
+  { href: "/enciclopedia", label: "Enciclopedia" },
+  { href: "/trova-meta", label: "Trova la tua meta" },
   { href: "/chi-siamo", label: "Chi siamo" },
   { href: "/contatti", label: "Contatti" },
   { href: "/privacy", label: "Privacy" },

@@ -247,7 +247,7 @@ function NuovoViaggioPage() {
       const countryCodes = Array.from(new Set(stops.map((s) => s.countryCode).filter(Boolean)));
       const tripFields = {
         authorId: user.uid,
-        authorDisplayName: profile?.displayName ?? user.displayName ?? user.email ?? "Viaggiatore",
+        authorDisplayName: profile?.displayName ?? user.displayName ?? "Viaggiatore",
         authorNickname: profile?.nickname ?? "viaggiatore",
         authorPhotoURL: profile?.photoURL ?? user.photoURL ?? null,
         authorInterests: profile?.interests ?? defaultInterestScores(),

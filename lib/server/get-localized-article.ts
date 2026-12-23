@@ -3,6 +3,8 @@ import { cache } from "react";
 import { unstable_cache } from "next/cache";
 import { getAdminDb } from "../firebase-admin";
 import { translateArticleContent } from "./translate-article";
+import { fixLegacyHeading } from "../article-themes";
+import { readForCachedPage } from "./safe-read";
 import { DEFAULT_LOCALE, type Locale } from "../i18n/config";
 import type { Article } from "../types";
 
@@ -18,7 +20,7 @@ function withOriginal(article: Article): LocalizedArticle {
   return {
     ...article,
     displayTitle: article.title,
-    displayContentHtml: article.contentHtml,
+    displayContentHtml: fixLegacyHeading(article.contentHtml, article.vibe),
     displayMetaTitle: article.seo?.metaTitle ?? article.title,
     displayMetaDescription: article.seo?.metaDescription ?? "",
     isMachineTranslated: false,
@@ -41,8 +43,8 @@ function tsToIso(value: unknown): string | undefined {
 // "mancante" a causa di una copia in cache.
 const getCachedArticleDoc = unstable_cache(
   async (slug: string): Promise<Article | null> => {
-    const snap = await getAdminDb().collection("articles").doc(slug).get();
-    if (!snap.exists) return null;
+    const snap = await readForCachedPage(`Articolo ${slug}`, () => getAdminDb().collection("articles").doc(slug).get(), null);
+    if (!snap?.exists) return null;
     const data = snap.data() as Article;
     // I Timestamp non sopravvivono alla serializzazione della cache: li
     // convertiamo in stringa ISO (la pagina la gestisce).
@@ -95,9 +97,11 @@ export const getLocalizedArticle = cache(async function getLocalizedArticle(
       },
       locale
     );
-    // Fire-and-forget: se il salvataggio fallisce, il prossimo visitatore
-    // in questa lingua ritraduce, non blocchiamo la risposta per questo.
-    ref
+    // Va ATTESO: su Vercel, appena la risposta è inviata, la funzione viene
+    // congelata e una scrittura lasciata in sospeso non arriva mai a
+    // destinazione (la traduzione veniva rifatta, e ripagata, a ogni visita).
+    // Un errore di salvataggio non deve comunque impedire di mostrare la pagina.
+    await ref
       .update({ [`translations.${locale}`]: translated })
       .catch((err) => console.error(`Impossibile salvare la traduzione (${locale}) di ${slug}:`, err));
     return {

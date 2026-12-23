@@ -25,6 +25,15 @@ export const LOCALE_GEMINI_NAME: Record<Locale, string> = {
 
 export const LOCALE_COOKIE = "wt_locale";
 
+// Prima lingua supportata in un elenco di preferenze ("en-US" vale "en").
+export function pickLocale(preferences: readonly string[]): Locale {
+  for (const tag of preferences) {
+    const base = tag.trim().toLowerCase().split("-")[0];
+    if (isLocale(base)) return base;
+  }
+  return DEFAULT_LOCALE;
+}
+
 export function isLocale(value: string): value is Locale {
   return (SUPPORTED_LOCALES as readonly string[]).includes(value);
 }

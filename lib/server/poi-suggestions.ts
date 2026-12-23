@@ -58,7 +58,7 @@ export async function getPoiSuggestions(place: string, exclude: string[] = []): 
   }
 
   const updatedNames = Array.from(new Set([...cachedNames, ...freshNames]));
-  ref
+  await ref
     .set({ place, names: updatedNames, createdAt: Date.now() })
     .catch((err) => console.error(`Impossibile salvare in cache i POI di ${place}:`, err));
 

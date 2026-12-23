@@ -53,6 +53,12 @@ export default function Navbar() {
               {t("feed")}
             </Link>
             <Link
+              href="/trova-meta"
+              className="hidden min-h-[44px] items-center rounded-full px-3 font-semibold text-gray-600 hover:bg-brand-50 hover:text-brand-700 lg:flex"
+            >
+              {t("findDestination")}
+            </Link>
+            <Link
               href="/enciclopedia"
               className="hidden min-h-[44px] items-center rounded-full px-3 font-semibold text-gray-600 hover:bg-brand-50 hover:text-brand-700 sm:flex"
             >
@@ -104,6 +110,12 @@ export default function Navbar() {
           </>
         ) : (
           <>
+            <Link
+              href="/trova-meta"
+              className="hidden min-h-[44px] items-center rounded-full px-3 font-semibold text-gray-600 hover:bg-brand-50 hover:text-brand-700 sm:flex"
+            >
+              {t("findDestination")}
+            </Link>
             <Link
               href="/enciclopedia"
               className="hidden min-h-[44px] items-center rounded-full px-3 font-semibold text-gray-600 hover:bg-brand-50 hover:text-brand-700 sm:flex"

@@ -23,10 +23,11 @@ const SOURCE_LABELS = {
 } as const;
 
 export default async function AdminDashboardPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { secret?: string; refresh?: string };
+  searchParams: Promise<{ secret?: string; refresh?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   if (!isValidAdminSecret(searchParams.secret)) {
     return (
       <main className="mx-auto max-w-md px-4 py-16 text-center">

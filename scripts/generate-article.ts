@@ -13,8 +13,9 @@
 
 import { getAdminDb } from "../lib/firebase-admin";
 import { INTEREST_KEYS } from "../lib/interests";
-import { askGemini } from "../lib/server/gemini";
-import { checkArticleQuality, pickLayout } from "../lib/article-layouts";
+import { askGemini, askGeminiDetailed, WRITER_MODELS } from "../lib/server/gemini";
+import { checkArticleQuality, findStyleProblem, findTitleProblem, MAX_TITLE_LENGTH, pickLayout } from "../lib/article-layouts";
+import { themePhrase } from "../lib/article-themes";
 import { fetchAndUploadImage } from "../lib/server/fetch-and-upload-image";
 import { sendNotificationEmailByUid } from "../lib/server/notification-email";
 import { postToFacebookPage, postToInstagram } from "../lib/server/social-post";
@@ -146,45 +147,63 @@ const VIBES: Vibe[] = [
   { label: "viaggio spirituale", imageHint: "spiritual temple meditation" },
 ];
 
-// ------------------------------------------------------------------
-// 2. Sceglie la prossima destinazione: di norma prima tier 1 non ancora
-//    usate, poi tier 2, poi tier 3. Se i dati di traffico sono abbastanza
-//    (vedi performance-insights), la fascia viene scelta con probabilità
-//    proporzionale a quanto rende; una quota di scelte resta sempre
-//    "come prima" per continuare a esplorare. Legge da Firestore quali
-//    destinazioni sono già state pubblicate.
-// ------------------------------------------------------------------
-async function pickNextDestination(insights: Insights | null): Promise<Dest> {
-  const publishedSnap = await getAdminDb()
-    .collection("articles")
-    .select("destination")
-    .get();
-  const published = new Set(publishedSnap.docs.map((d) => d.data().destination));
+// Mete dove ha senso un viaggio di trekking: per le altre (quasi tutte città) il
+// tema viene escluso, per non produrre guide insensate come "trekking estremo a
+// New York".
+const TREKKING_DESTINATIONS = new Set([
+  "Bali", "Costiera Amalfitana", "Islanda", "Sicilia", "Vietnam", "Perù", "Petra e Giordania", "Cape Town", "Costa Rica", "Nuova Zelanda",
+  "Isole Faroe", "Madagascar", "Transilvania", "Lofoten", "Georgia", "Bhutan", "Groenlandia", "Namibia", "Sri Lanka", "Azzorre", "Patagonia",
+  "Mongolia", "Slovenia", "Albania", "Laos", "Kirghizistan",
+]);
 
-  const tiersWithCandidates = ([1, 2, 3] as const)
-    .map((tier) => ({
-      tier,
-      candidates: DESTINATIONS.filter((d) => d.tier === tier && !published.has(d.name)),
-    }))
+export function isSensibleCombination(destName: string, vibeLabel: string): boolean {
+  return vibeLabel !== "trekking estremo" || TREKKING_DESTINATIONS.has(destName);
+}
+
+export function articleSlug(destName: string, vibeLabel: string): string {
+  return `${destName}: ${vibeLabel}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "");
+}
+
+// ------------------------------------------------------------------
+// 2. Sceglie meta e tema del prossimo articolo tra le combinazioni non ancora
+//    pubblicate (e sensate). Prima le mete mai trattate, dalla fascia 1 alla 3;
+//    quando sono tutte coperte, quelle con meno guide. Con dati di traffico
+//    sufficienti (vedi performance-insights) fascia e tema sono pesati su ciò
+//    che rende, lasciando sempre una quota di scelte libere.
+// ------------------------------------------------------------------
+async function pickNextArticle(insights: Insights | null): Promise<{ dest: Dest; vibe: Vibe; slug: string } | null> {
+  const snap = await getAdminDb().collection("articles").select("destination").get();
+  const usedSlugs = new Set(snap.docs.map((d) => d.id));
+  const guidesPerDest = new Map<string, number>();
+  for (const d of snap.docs) guidesPerDest.set(d.data().destination, (guidesPerDest.get(d.data().destination) ?? 0) + 1);
+
+  const freeVibes = (dest: Dest) =>
+    VIBES.filter((v) => isSensibleCombination(dest.name, v.label) && !usedSlugs.has(articleSlug(dest.name, v.label)));
+  const available = DESTINATIONS.filter((d) => freeVibes(d).length > 0);
+  if (available.length === 0) return null;
+
+  const fewest = Math.min(...available.map((d) => guidesPerDest.get(d.name) ?? 0));
+  const leastCovered = available.filter((d) => (guidesPerDest.get(d.name) ?? 0) === fewest);
+  const tiers = ([1, 2, 3] as const)
+    .map((tier) => ({ tier, candidates: leastCovered.filter((d) => d.tier === tier) }))
     .filter((t) => t.candidates.length > 0);
 
-  if (tiersWithCandidates.length > 0) {
-    const chosen =
-      insights && !shouldExplore()
-        ? pickWeighted(tiersWithCandidates, (t) => weightFor(insights.byTier, String(t.tier)))
-        : tiersWithCandidates[0];
-    return chosen.candidates[Math.floor(Math.random() * chosen.candidates.length)];
-  }
-  // Tutte le mete già coperte almeno una volta: ricomincia dal tier 1 random
-  const tier1 = DESTINATIONS.filter((d) => d.tier === 1);
-  return tier1[Math.floor(Math.random() * tier1.length)];
+  const chosen = insights && !shouldExplore() ? pickWeighted(tiers, (t) => weightFor(insights.byTier, String(t.tier))) : tiers[0];
+  const dest = chosen.candidates[Math.floor(Math.random() * chosen.candidates.length)];
+  const vibe = pickVibe(insights, freeVibes(dest));
+  return { dest, vibe, slug: articleSlug(dest.name, vibe.label) };
 }
 
 // Il tema (tipo di viaggio) con cui scrivere: pesato sui risultati quando
 // i dati bastano, altrimenti uniforme come prima.
-function pickVibe(insights: Insights | null): Vibe {
-  if (!insights || shouldExplore()) return VIBES[Math.floor(Math.random() * VIBES.length)];
-  return pickWeighted(VIBES, (v) => weightFor(insights.byVibe, v.label));
+function pickVibe(insights: Insights | null, options: Vibe[]): Vibe {
+  if (!insights || shouldExplore()) return options[Math.floor(Math.random() * options.length)];
+  return pickWeighted(options, (v) => weightFor(insights.byVibe, v.label));
 }
 
 // Blocco per il prompt: gli articoli che i lettori hanno premiato di più e
@@ -314,19 +333,82 @@ async function notifyDreamDestinationMatches(destinationName: string, article: {
   }
 }
 
-// Modello per il testo principale dell'articolo (quello che conta per la
-// qualità). Se non risponde entro il tempo indicato si ripiega sul modello
-// leggero di askGemini: il limite totale della route cron è 60s.
-const ARTICLE_MODEL = "gemini-2.5-flash";
-const ARTICLE_MODEL_TIMEOUT_MS = 30_000;
+// Su GitHub Actions c'è tempo per ritentare con calma; nelle route di Vercel
+// (che durano al massimo 60s, es. /admin/riscrivi) si fa un solo tentativo.
+const ON_VERCEL = Boolean(process.env.VERCEL);
+const MAX_ATTEMPTS = ON_VERCEL ? 1 : 4;
+const MODEL_TIMEOUT_MS = ON_VERCEL ? 28_000 : 150_000;
+const MODELS = ON_VERCEL ? WRITER_MODELS.slice(2) : WRITER_MODELS;
 
 // Aggiunto dal codice (non dall'AI) in fondo a ogni articolo, così c'è sempre.
 const ARTICLE_FOOTER_HTML = `<p><em>⚠️ Prezzi, orari e periodi sono indicativi e possono cambiare. Per documenti, requisiti d'ingresso e sicurezza del Paese consulta sempre il sito ufficiale <a href="https://www.viaggiaresicuri.it" target="_blank" rel="noopener noreferrer">Viaggiare Sicuri</a> del Ministero degli Esteri e le fonti ufficiali dei luoghi da visitare. Se trovi un errore in questa guida, scrivici dalla pagina Contatti.</em></p>`;
 
+type Draft = { title: string; content: string; layout: string; aiModel: string };
+
+// Un singolo tentativo: lancia un errore se il testo non è pubblicabile.
+async function draftArticle(destName: string, vibeLabel: string, insights: Insights | null): Promise<Draft> {
+  const layout = pickLayout();
+
+  const masterPrompt = `Agisci come il caporedattore di una rivista di viaggi seria, affiancato da uno specialista SEO. Scrivi una guida enciclopedica approfondita, utile e ben scritta su ${destName} per ${themePhrase(vibeLabel)}. Lunghezza: almeno 1400 parole di testo.
+
+TITOLO: deve far capire subito a chi cerca su Google di che destinazione e di che tipo di viaggio si parla, e perché vale la pena leggere. Regole: contiene il nome "${destName}"; massimo ${MAX_TITLE_LENGTH} caratteri; maiuscola solo a inizio frase e nei nomi propri (MAI Le Maiuscole In Ogni Parola); NON iniziare con "${destName}:" seguito da una frase; niente metafore vaghe ("sinfonia di", "sussurri", "l'anima di", "tra X e Y"); meglio una promessa concreta, una domanda reale o un dettaglio specifico. Esempi di tono (da non copiare): "Tre giorni a Lisbona spendendo poco: cosa vedere e dove risparmiare", "Quanto costa davvero una settimana in Islanda?", "In Slovenia con i bambini: laghi, grotte e castelli a misura di famiglia". Scrivilo racchiuso ESATTAMENTE così, come primissima riga di output: <title>Il tuo titolo qui</title>
+
+VERIDICITÀ E VOCE (fondamentale, più importante dello stile): scrivi come una redazione che ha fatto ricerca su fonti, NON come qualcuno che è stato sul posto. Mai la prima persona singolare, mai "ci sono stato", "ho provato", "durante il mio viaggio", aneddoti personali o testimonianze inventate: usa la seconda persona ("potrai", "ti conviene") o un tono impersonale. Cita SOLO luoghi, quartieri, piatti, eventi e festival realmente esistenti e noti. Se non sei sicuro di un nome, di un orario, di un prezzo o di un requisito, NON inventarlo: resta generale o dai un intervallo con "circa". Non inventare mai nomi di ristoranti, hotel, guide, compagnie o locali. Preferisci fatti verificabili (storia, geografia, clima, cucina tradizionale, periodi dei festival) a descrizioni vaghe.
+
+STILE: lessico ricco e preciso, frasi di lunghezza varia (alterna brevi e incisive a più ampie, non ripetere la stessa struttura per più di due paragrafi di fila), immagini concrete (luce, suoni, profumi, sapori) ma sempre ancorate a fatti. Evita frasi fatte e aggettivi vuoti ("bellissimo", "imperdibile", "meraviglioso"), sostituendoli con dettagli specifici e verificabili. Evita i tic da testo generato: non aprire MAI con "Immagina", "Immaginate", "Chiudi gli occhi" o una scena all'alba (parti da un fatto), non chiudere le sezioni con frasi motivazionali generiche, non usare più di una volta formule tipo "sia che tu stia cercando X, sia che tu preferisca Y".
+
+PUBBLICO: il pezzo deve parlare a lettori diversi (coppie, famiglie con bambini, chi viaggia da solo, chi cerca lusso, chi ha un budget ridotto, chi cerca adrenalina o relax) intrecciando naturalmente gli spunti senza sezioni separate. Chi legge parte dall'Italia: tienilo presente nei consigli pratici.${buildLearningBlock(insights)}
+
+Scrivi in italiano, paragrafi scorrevoli ma sostanziosi, senza ripetizioni.
+
+Dopo il tag <title>, restituisci SOLO HTML puro (nessun markdown, nessun blocco \`\`\`), seguendo ESATTAMENTE questa struttura, in questo ordine. Nei titoli di sezione metti l'articolo davanti al nome della destinazione quando in italiano serve ("scegliere il Perù", "che raccontano la Slovenia"). Le indicazioni tra parentesi o in corsivo descrivono cosa scrivere e NON vanno riportate nel testo:
+
+${layout.skeleton(destName, vibeLabel)}`;
+
+  const { text, model } = await askGeminiDetailed(masterPrompt, {
+    models: MODELS,
+    timeoutMs: MODEL_TIMEOUT_MS,
+    retryOn429: !ON_VERCEL,
+    quickThinking: true,
+  });
+  const raw = stripCodeFence(text);
+  const title = (raw.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
+  const content = raw.replace(/<title>[\s\S]*?<\/title>\s*/i, "").trim();
+
+  const problem = checkArticleQuality(content);
+  if (problem) throw new Error(`testo scartato (${layout.key}, ${model}): ${problem}`);
+  return { title, content, layout: layout.key, aiModel: model };
+}
+
+// Il titolo decide se l'articolo verrà trovato e aperto: se quello proposto non
+// rispetta le regole se ne chiedono altri, senza riscrivere tutto l'articolo.
+async function ensureGoodTitle(title: string, destName: string, vibeLabel: string, content: string): Promise<string> {
+  if (title && !findTitleProblem(title, destName)) return title;
+
+  const excerpt = content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 1500);
+  try {
+    const raw = await askGemini(
+      `Proponi 6 titoli in italiano per una guida di viaggio su ${destName} per ${themePhrase(vibeLabel)}. Regole tassative per ognuno: contiene il nome "${destName}"; tra 30 e ${MAX_TITLE_LENGTH} caratteri; maiuscola solo a inizio frase e nei nomi propri; NON inizia con "${destName}:"; concreto e chiaro per chi cerca su Google, niente metafore vaghe. Usa costruzioni diverse tra loro. Rispondi SOLO con i 6 titoli, uno per riga, senza numeri né virgolette.\n\nInizio della guida:\n${excerpt}`,
+      { retryOn429: !ON_VERCEL, timeoutMs: MODEL_TIMEOUT_MS }
+    );
+    const candidates = raw
+      .split("\n")
+      .map((line) => line.replace(/^[\s\d.)\-•*"«]+|["»\s]+$/g, "").trim())
+      .filter((line) => line && !findTitleProblem(line, destName));
+    if (candidates.length > 0) return candidates[0];
+  } catch (err) {
+    console.warn("Titoli alternativi non disponibili:", err instanceof Error ? err.message : err);
+  }
+  // Nessuna proposta valida: un titolo semplice ma corretto batte uno oscuro.
+  const fallback = `Guida a ${destName} per ${themePhrase(vibeLabel)}`;
+  return title && findTitleProblem(title, destName) === 'ha la forma "Destinazione: frase"' ? title : fallback;
+}
+
 // Scrive il testo di un articolo (titolo + HTML con i segnaposto [IMG_...]
-// ancora da sostituire) e lo sottopone al controllo di qualità: lancia un
-// errore se il risultato non è accettabile. Usata sia per i nuovi articoli sia
-// per la riscrittura di quelli vecchi (vedi scripts/rewrite-article.ts).
+// ancora da sostituire), ritentando se l'AI consegna un testo incompleto o
+// scadente. Usata sia per i nuovi articoli sia per la riscrittura di quelli
+// vecchi (scripts/rewrite-article.ts). Lancia un errore solo se nessun
+// tentativo è pubblicabile.
 export async function writeArticleContent({
   destName,
   vibeLabel,
@@ -335,65 +417,32 @@ export async function writeArticleContent({
   destName: string;
   vibeLabel: string;
   insights: Insights | null;
-}) {
-  const internalKey = `${destName}: ${vibeLabel}`;
-  const layout = pickLayout();
+}): Promise<Draft> {
+  let best: Draft | null = null;
+  let lastError: unknown = null;
 
-  const masterPrompt = `Agisci come il caporedattore di una rivista di viaggi seria, affiancato da uno specialista SEO. Scrivi una guida enciclopedica approfondita, utile e ben scritta sul viaggio "${internalKey}" (Destinazione: ${destName}, target/tipo di viaggio: ${vibeLabel}). Lunghezza: almeno 1400 parole di testo.
-
-TITOLO (fondamentale, leggi con attenzione): prima di tutto inventa un titolo editoriale originale per questo pezzo, come lo scriverebbe una vera redazione con decine di firme diverse, ognuna con un proprio stile. NON usare MAI il formato letterale "Destinazione: tema" (es. "Roma: trekking estremo") che è un template, non un titolo. Varia radicalmente la struttura da un articolo all'altro: a volte una domanda, a volte un'affermazione decisa, a volte una frase evocativa, a volte un gioco di parole, a volte un numero o una lista imperniata su un dettaglio sorprendente. Il titolo deve comunicare la destinazione e lo spirito del viaggio in modo implicito e originale, mai ripetendo pedissequamente le due etichette. Scrivilo racchiuso ESATTAMENTE così, come primissima riga di output, prima di ogni altra cosa: <title>Il tuo titolo qui</title>
-
-VERIDICITÀ E VOCE (fondamentale, più importante dello stile): scrivi come una redazione che ha fatto ricerca su fonti, NON come qualcuno che è stato sul posto. Mai la prima persona singolare, mai "ci sono stato", "ho provato", "durante il mio viaggio", aneddoti personali o testimonianze inventate: usa la seconda persona ("potrai", "ti conviene") o un tono impersonale. Cita SOLO luoghi, quartieri, piatti, eventi e festival realmente esistenti e noti. Se non sei sicuro di un nome, di un orario, di un prezzo o di un requisito, NON inventarlo: resta generale o dai un intervallo con "circa". Non inventare mai nomi di ristoranti, hotel, guide, compagnie o locali. Preferisci fatti verificabili (storia, geografia, clima, cucina tradizionale, periodi dei festival) a descrizioni vaghe.
-
-STILE: lessico ricco e preciso, frasi di lunghezza varia (alterna brevi e incisive a più ampie, non ripetere la stessa struttura per più di due paragrafi di fila), immagini concrete (luce, suoni, profumi, sapori) ma sempre ancorate a fatti. Evita frasi fatte e aggettivi vuoti ("bellissimo", "imperdibile", "meraviglioso"), sostituendoli con dettagli specifici e verificabili. Evita i tic da testo generato: non aprire con "Immagina di...", non chiudere le sezioni con frasi motivazionali generiche, non usare più di una volta formule tipo "sia che tu stia cercando X, sia che tu preferisca Y".
-
-PUBBLICO: il pezzo deve parlare a lettori diversi (coppie, famiglie con bambini, chi viaggia da solo, chi cerca lusso, chi ha un budget ridotto, chi cerca adrenalina o relax) intrecciando naturalmente gli spunti senza sezioni separate. Chi legge parte dall'Italia: tienilo presente nei consigli pratici.${buildLearningBlock(insights)}
-
-Scrivi in italiano, paragrafi scorrevoli ma sostanziosi, senza ripetizioni.
-
-Dopo il tag <title>, restituisci SOLO HTML puro (nessun markdown, nessun blocco \`\`\`), seguendo ESATTAMENTE questa struttura, in questo ordine. Le indicazioni tra parentesi o in corsivo descrivono cosa scrivere e NON vanno riportate nel testo:
-
-${layout.skeleton(destName, vibeLabel)}`;
-
-  // Modello più capace per il testo principale, con ripiego automatico su
-  // quello leggero se è senza quota, sovraccarico o troppo lento (la route
-  // cron ha un limite di 60s totali).
-  let aiModel = ARTICLE_MODEL;
-  let rawContent: string;
-  try {
-    rawContent = await askGemini(masterPrompt, {
-      retryOn429: false,
-      model: ARTICLE_MODEL,
-      thinkingBudget: 0,
-      timeoutMs: ARTICLE_MODEL_TIMEOUT_MS,
-    });
-  } catch (err) {
-    console.warn(`Modello ${ARTICLE_MODEL} non disponibile, ripiego sul modello leggero:`, err);
-    aiModel = "lite";
-    rawContent = await askGemini(masterPrompt);
-  }
-  let content = stripCodeFence(rawContent);
-  if (content.length < 2000) {
-    throw new Error(
-      `Contenuto generato troppo corto o vuoto (${content.length} caratteri dopo la pulizia, ${rawContent.length} prima). Anteprima grezza: ${rawContent.slice(0, 300)}`
-    );
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const draft = await draftArticle(destName, vibeLabel, insights);
+      const style = findStyleProblem(draft.content);
+      best ??= draft;
+      if (!style) {
+        best = draft;
+        break;
+      }
+      // Pubblicabile ma migliorabile: un solo nuovo tentativo, poi va bene così.
+      console.log(`Tentativo ${attempt}/${MAX_ATTEMPTS}: ${style}`);
+      if (attempt >= 2) break;
+    } catch (err) {
+      lastError = err;
+      console.warn(`Tentativo ${attempt}/${MAX_ATTEMPTS} non riuscito: ${err instanceof Error ? err.message : err}`);
+      if (best) break;
+    }
   }
 
-  // Estrae il titolo editoriale scritto dall'AI (vedi istruzioni <title> nel
-  // masterPrompt): se per qualche motivo manca, ripiega sul formato
-  // "Destinazione: tema" invece di far fallire l'intera generazione.
-  const titleMatch = content.match(/<title>([\s\S]*?)<\/title>/i);
-  const title = titleMatch?.[1]?.trim() || internalKey;
-  content = content.replace(/<title>[\s\S]*?<\/title>\s*/i, "");
-
-  // Controllo di qualità: meglio nessun articolo oggi che uno corto, incompleto
-  // o che finge di essere stato sul posto (il cron riprova alla prossima corsa).
-  const qualityProblem = checkArticleQuality(content);
-  if (qualityProblem) {
-    throw new Error(`Articolo scartato dal controllo di qualità (${layout.key}, ${aiModel}): ${qualityProblem}`);
-  }
-  content = `${content.trim()}\n${ARTICLE_FOOTER_HTML}`;
-  return { title, content, layout: layout.key, aiModel };
+  if (!best) throw lastError instanceof Error ? lastError : new Error("Nessun testo pubblicabile");
+  const title = await ensureGoodTitle(best.title, destName, vibeLabel, best.content);
+  return { ...best, title, content: `${best.content}\n${ARTICLE_FOOTER_HTML}` };
 }
 
 // ------------------------------------------------------------------
@@ -403,24 +452,12 @@ export async function generateArticle() {
   // Dati di resa dei contenuti passati (null finché sono troppo pochi per
   // fidarsene): orientano scelta di fascia/tema ed esempi nel prompt.
   const insights = await getLearningInsights();
-  const dest = await pickNextDestination(insights);
-  const vibe = pickVibe(insights);
-  // internalKey: identificatore prevedibile (destinazione+tema) usato SOLO
-  // per slug/URL e anti-duplicati. Il titolo mostrato ai lettori \u00e8 invece
-  // scritto dall'AI (vedi masterPrompt sotto) per essere un vero titolo
-  // editoriale, vario da un articolo all'altro, non un template ripetitivo.
-  const internalKey = `${dest.name}: ${vibe.label}`;
-  const slug = internalKey
-    .toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-
-  const existing = await getAdminDb().collection("articles").doc(slug).get();
-  if (existing.exists) {
-    console.log(`Slug "${slug}" già esistente, salto questa esecuzione.`);
+  const next = await pickNextArticle(insights);
+  if (!next) {
+    console.log("Tutte le combinazioni di meta e tema sono già state scritte.");
     return null;
   }
+  const { dest, vibe, slug } = next;
 
   const {
     title,

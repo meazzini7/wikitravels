@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { countArticlesToRewrite, rewriteNextOldArticle } from "../../../../scripts/rewrite-article";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
@@ -23,11 +23,8 @@ export async function GET(req: NextRequest) {
 
     const result = await rewriteNextOldArticle();
     if (result.ok && result.slug) {
-      revalidatePath(`/enciclopedia/${result.slug}`);
-      revalidatePath("/enciclopedia");
-      revalidatePath("/");
-      revalidatePath("/sitemap.xml");
-      revalidateTag("articles");
+      // "max": durante la rigenerazione resta online la versione precedente.
+      revalidateTag("articles", "max");
     }
     return NextResponse.json(result);
   } catch (err) {

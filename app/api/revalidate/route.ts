@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { isAuthorizedCronRequest } from "@/lib/cron-auth";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +15,8 @@ export async function GET(req: NextRequest) {
   if (!isAuthorizedCronRequest(req)) {
     return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
   }
-  revalidatePath("/");
-  revalidatePath("/enciclopedia");
-  revalidatePath("/sitemap.xml");
-  revalidateTag("articles");
+  // "max": chi arriva durante la rigenerazione vede ancora la versione
+  // precedente. Se in quel momento il database non risponde, resta quella.
+  revalidateTag("articles", "max");
   return NextResponse.json({ ok: true });
 }

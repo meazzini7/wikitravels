@@ -1,9 +1,12 @@
 import "server-only";
 import { getInstagramCredentials } from "./instagram-token";
+import { toInstagramImageUrl } from "../social-image";
 
 const GRAPH_VERSION = "v21.0";
 
-export type SocialPostResult = { ok: boolean; error?: string };
+// `skipped`: canale non configurato. Non è un guasto (non si può sistemare
+// ritentando), quindi non deve far risultare fallito il job.
+export type SocialPostResult = { ok: boolean; skipped?: boolean; error?: string };
 
 // Pubblica un post sulla Pagina Facebook. Richiede FACEBOOK_PAGE_ID e un
 // token della Pagina di lunga durata (generato una tantum da Graph API
@@ -17,8 +20,8 @@ export async function postToFacebookPage({ message, link }: { message: string; l
   const token = process.env.FACEBOOK_PAGE_ACCESS_TOKEN;
   if (!pageId || !token) {
     const error = "FACEBOOK_PAGE_ID o FACEBOOK_PAGE_ACCESS_TOKEN non configurate (variabili su Vercel / secrets su GitHub).";
-    console.error(error);
-    return { ok: false, error };
+    console.warn(error);
+    return { ok: false, skipped: true, error };
   }
 
   try {
@@ -51,8 +54,8 @@ export async function postToInstagram({ imageUrl, caption }: { imageUrl: string;
   const creds = await getInstagramCredentials({ refresh: true });
   if (!creds) {
     const error = "Instagram non collegato: apri /admin/instagram-connect per collegarlo.";
-    console.error(error);
-    return { ok: false, error };
+    console.warn(error);
+    return { ok: false, skipped: true, error };
   }
   const { userId, token } = creds;
 
@@ -60,7 +63,7 @@ export async function postToInstagram({ imageUrl, caption }: { imageUrl: string;
     const createRes = await fetch(`https://graph.instagram.com/${GRAPH_VERSION}/${userId}/media`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image_url: imageUrl, caption, access_token: token }),
+      body: JSON.stringify({ image_url: toInstagramImageUrl(imageUrl), caption, access_token: token }),
     });
     const createData = await createRes.json();
     if (!createRes.ok || !createData.id) {
