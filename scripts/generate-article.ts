@@ -361,7 +361,7 @@ PUBBLICO: il pezzo deve parlare a lettori diversi (coppie, famiglie con bambini,
 
 Scrivi in italiano, paragrafi scorrevoli ma sostanziosi, senza ripetizioni.
 
-Dopo il tag <title>, restituisci SOLO HTML puro (nessun markdown, nessun blocco \`\`\`), seguendo ESATTAMENTE questa struttura, in questo ordine. Le indicazioni tra parentesi o in corsivo descrivono cosa scrivere e NON vanno riportate nel testo:
+Dopo il tag <title>, restituisci SOLO HTML puro (nessun markdown, nessun blocco \`\`\`), seguendo ESATTAMENTE questa struttura, in questo ordine. Nei titoli di sezione metti l'articolo davanti al nome della destinazione quando in italiano serve ("scegliere il Perù", "che raccontano la Slovenia"). Le indicazioni tra parentesi o in corsivo descrivono cosa scrivere e NON vanno riportate nel testo:
 
 ${layout.skeleton(destName, vibeLabel)}`;
 

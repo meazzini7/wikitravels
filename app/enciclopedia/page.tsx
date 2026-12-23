@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { getAdminDb } from "@/lib/firebase-admin";
+import { getArticleCards } from "@/lib/server/article-list";
 import { DEFAULT_LOCALE } from "@/lib/i18n/config";
 import { getDictionary } from "@/lib/i18n/dictionary";
 import FlamingoMascot from "@/components/FlamingoMascot";
 import RecommendedArticles from "@/components/RecommendedArticles";
 import { INTEREST_ICONS, INTEREST_LABELS, topInterests } from "@/lib/interests";
-import type { Article } from "@/lib/types";
 
 // Un nuovo articolo compare qui entro un'ora: i cron girano su GitHub Actions
 // e non possono invalidare la cache di Vercel.
@@ -20,24 +19,8 @@ export const metadata: Metadata = {
   alternates: { canonical: "/enciclopedia" },
 };
 
-async function getArticles(): Promise<Article[]> {
-  try {
-    const snap = await getAdminDb()
-      .collection("articles")
-      .where("status", "==", "published")
-      .orderBy("createdAt", "desc")
-      .select("slug", "title", "destination", "coverImageUrl", "scores", "seo")
-      .limit(60)
-      .get();
-    return snap.docs.map((d) => d.data() as Article);
-  } catch (err) {
-    console.error("Impossibile caricare gli articoli:", err);
-    return [];
-  }
-}
-
 export default async function EnciclopediaPage() {
-  const articles = await getArticles();
+  const articles = await getArticleCards();
   // DEFAULT_LOCALE invece di leggere il cookie lingua: cookies() qui
   // forzerebbe la pagina a non essere mai servita dalla cache nonostante
   // il revalidate sopra (vedi lo stesso ragionamento in app/layout.tsx).
@@ -92,7 +75,7 @@ export default async function EnciclopediaPage() {
                 </div>
                 <div className="p-4">
                   <h2 className="font-heading font-bold text-gray-900">{article.title}</h2>
-                  <p className="mt-1 line-clamp-2 text-sm text-gray-600">{article.seo?.metaDescription}</p>
+                  <p className="mt-1 line-clamp-2 text-sm text-gray-600">{article.description}</p>
                   <ul className="mt-2 flex flex-wrap gap-1.5">
                     {topInterests(article.scores, 2).map((key) => (
                       <li
