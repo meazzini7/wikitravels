@@ -63,6 +63,9 @@ async function refreshSiteLists(): Promise<string> {
       headers: { authorization: `Bearer ${secret}` },
       signal: AbortSignal.timeout(15_000),
     });
+    // La prima visita dopo l'invalidazione avvia la rigenerazione: la facciamo
+    // noi, così nessun visitatore trova l'elenco vecchio.
+    if (res.ok) await Promise.allSettled(["/", "/enciclopedia"].map((path) => fetch(`${getSiteUrl()}${path}`, { signal: AbortSignal.timeout(15_000) })));
     return res.ok ? "elenchi del sito aggiornati subito" : `elenchi del sito: aggiornamento immediato rifiutato (${res.status}), si aggiornano entro un'ora`;
   } catch {
     return "elenchi del sito: aggiornamento immediato non riuscito, si aggiornano entro un'ora";

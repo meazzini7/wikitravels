@@ -12,11 +12,12 @@ const SCOPES = "instagram_business_basic,instagram_business_content_publish";
 // Pagina protetta (stesso CRON_SECRET già usato per i cron): visitabile
 // una tantum per autorizzare la pubblicazione automatica su Instagram,
 // senza dover smanettare a mano tra i tool per sviluppatori di Meta.
-export default function InstagramConnectPage({
-  searchParams,
+export default async function InstagramConnectPage({
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { secret?: string };
+  searchParams: Promise<{ secret?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   if (!isValidAdminSecret(searchParams.secret)) {
     return (
       <main className="mx-auto max-w-md px-4 py-16 text-center">

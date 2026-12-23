@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import { SUPPORTED_LOCALES, LOCALE_LABELS } from "@/lib/i18n/config";
 import { useI18n, useTranslations } from "@/lib/i18n/i18n-context";
 
@@ -8,6 +9,7 @@ export default function LanguageSwitcher() {
   const { locale, setLocale } = useI18n();
   const t = useTranslations("language");
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
 
   return (
     <div className="relative">
@@ -35,6 +37,8 @@ export default function LanguageSwitcher() {
                   onClick={() => {
                     setOpen(false);
                     setLocale(code);
+                    // Il testo di un articolo arriva dal server: va ricaricato.
+                    if (pathname?.startsWith("/enciclopedia/")) window.location.reload();
                   }}
                   className={`flex w-full items-center px-3 py-2 text-left text-sm hover:bg-brand-50 ${
                     code === locale ? "font-bold text-brand-700" : "text-gray-700"

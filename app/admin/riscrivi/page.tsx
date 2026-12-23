@@ -12,7 +12,8 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
-export default async function RewritePage({ searchParams }: { searchParams: { secret?: string } }) {
+export default async function RewritePage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ secret?: string }> }) {
+  const searchParams = await searchParamsPromise;
   if (!isValidAdminSecret(searchParams.secret)) {
     return (
       <main className="mx-auto max-w-md px-4 py-16 text-center">

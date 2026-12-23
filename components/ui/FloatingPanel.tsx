@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 interface FloatingPanelProps {
-  anchorRef: RefObject<HTMLElement>;
+  anchorRef: RefObject<HTMLElement | null>;
   open: boolean;
   children: ReactNode;
   className?: string;

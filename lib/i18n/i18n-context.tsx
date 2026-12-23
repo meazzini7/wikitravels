@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, type Locale } from "./config";
+import { DEFAULT_LOCALE, LOCALE_COOKIE, isLocale, pickLocale, type Locale } from "./config";
 import { getDictionary } from "./dictionary";
 import type { Dictionary } from "./types";
 
@@ -40,11 +40,12 @@ export function I18nProvider({
   const [dictionary, setDictionary] = useState<Dictionary>(initialDictionary);
 
   useEffect(() => {
-    const saved = readCookieLocale();
-    if (saved && saved !== DEFAULT_LOCALE) {
-      setLocaleState(saved);
-      setDictionary(getDictionary(saved));
-      document.documentElement.lang = saved;
+    // Nessuna scelta salvata: vale la lingua del dispositivo.
+    const wanted = readCookieLocale() ?? pickLocale(navigator.languages ?? [navigator.language]);
+    if (wanted !== DEFAULT_LOCALE) {
+      setLocaleState(wanted);
+      setDictionary(getDictionary(wanted));
+      document.documentElement.lang = wanted;
     }
   }, []);
 

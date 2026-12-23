@@ -12,7 +12,14 @@ import TripDetailClient from "./TripDetailClient";
 // TripDetailClient via Firebase client SDK: questa parte server-side serve
 // solo per SEO/metadata/JSON-LD, quindi qualche minuto di cache non si nota
 // e risparmia una lettura Firestore + un render completo ad ogni visita.
-export const revalidate = 300;
+export const revalidate = 3600;
+
+// Nessun viaggio preparato in anticipo, ma la sola presenza di questa funzione
+// fa sì che la pagina, generata alla prima visita, venga poi servita dalla
+// cache: senza, `revalidate` non ha effetto e Vercel la ricostruisce ogni volta.
+export function generateStaticParams() {
+  return [];
+}
 
 // I viaggi pubblici sono contenuto generato dagli utenti perfetto per la
 // ricerca organica (itinerari reali, destinazioni specifiche): prima
@@ -37,8 +44,9 @@ const getPublicTrip = cache(async (tripId: string): Promise<Trip | null> => {
   }
 });
 
-export async function generateMetadata({ params }: { params: { tripId: string } }): Promise<Metadata> {
-  const trip = await getPublicTrip(params.tripId);
+export async function generateMetadata({ params }: { params: Promise<{ tripId: string }> }): Promise<Metadata> {
+  const { tripId } = await params;
+  const trip = await getPublicTrip(tripId);
   if (!trip) return {};
 
   const title = trip.title;
@@ -65,14 +73,15 @@ export async function generateMetadata({ params }: { params: { tripId: string } 
   };
 }
 
-export default async function TripDetailPage({ params }: { params: { tripId: string } }) {
-  const trip = await getPublicTrip(params.tripId);
+export default async function TripDetailPage({ params }: { params: Promise<{ tripId: string }> }) {
+  const { tripId } = await params;
+  const trip = await getPublicTrip(tripId);
   const siteUrl = getSiteUrl();
 
   return (
     <>
       {trip && (
-        // eslint-disable-next-line react/no-danger
+         
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
