@@ -7,13 +7,14 @@ name: Cron WikiTravels
 #
 # Nota GitHub: nei repository pubblici i workflow programmati vengono
 # disattivati dopo 60 giorni senza alcuna attività nel repository; se succede
-# basta riattivarli dalla scheda Actions. L'avvio può ritardare di qualche
-# minuto rispetto all'orario indicato.
+# basta riattivarli dalla scheda Actions. L'avvio può ritardare anche di ore nei
+# momenti di carico: gli orari evitano i minuti tondi (:00, :30), i più affollati.
 on:
   schedule:
-    - cron: "30 6 1-31/2 * *" # article: giorni dispari
-    - cron: "0 17 * * *" # report: ogni giorno
-    - cron: "0 13 2-30/2 * *" # promo: giorni pari
+    - cron: "17 6 1-31/2 * *" # article: giorni dispari
+    - cron: "43 16 * * *" # report: ogni giorno
+    - cron: "23 12 2-30/2 * *" # promo: giorni pari
+    - cron: "37 3 * * *" # rewrite: ogni notte rinnova qualche articolo vecchio
   workflow_dispatch:
     inputs:
       job:
@@ -23,6 +24,9 @@ on:
           - article
           - promo
           - report
+          - rewrite
+          - diagnosi
+          - prova
 
 # Il job non scrive nulla sul repository: il token automatico resta in sola lettura.
 permissions:
@@ -35,7 +39,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Scegli il job
         id: pick
@@ -48,21 +52,22 @@ jobs:
             JOB="$INPUT_JOB"
           else
             case "$SCHEDULE" in
-              "30 6 1-31/2 * *") JOB=article ;;
-              "0 17 * * *") JOB=report ;;
-              "0 13 2-30/2 * *") JOB=promo ;;
+              "17 6 1-31/2 * *") JOB=article ;;
+              "43 16 * * *") JOB=report ;;
+              "23 12 2-30/2 * *") JOB=promo ;;
+              "37 3 * * *") JOB=rewrite ;;
               *) echo "Schedule non riconosciuto: $SCHEDULE"; exit 1 ;;
             esac
           fi
           echo "job=$JOB" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci --no-audit --no-fund
